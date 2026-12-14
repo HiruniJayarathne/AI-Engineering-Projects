@@ -1,0 +1,30 @@
+
+# API keys and secrets
+.env
+.env.*
+!.env.example
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Chroma vector database
+chroma/
+
+# macOS
+.DS_Store
+
+# VS Code settings
+.vscode/
+
+# Private or local documents
+symptoms.pdf
+
+# Jupyter
+.ipynb_checkpoints/
+
