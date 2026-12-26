@@ -1,10 +1,20 @@
+import dotenv
+import os
 from pypdf import PdfReader
 import hashlib
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_chroma import Chroma
+from openai import OpenAI
 
+
+dotenv.load_dotenv()
+
+client = OpenAI(
+                api_key= os.getenv('GROK_API_KEY'),
+                base_url='https://api.groq.com/openai/v1'
+        )
 
 model = HuggingFaceEmbeddings(
     model_name = 'sentence-transformers/all-MiniLM-L6-v2',
@@ -17,6 +27,38 @@ vectorstore = Chroma(
     persist_directory = './chroma',
     collection_metadata = {'hnsw:space':'cosine'},
 )
+
+
+
+def llm (query,context):
+    system_prompt = f'''You are a medical information assistant. Answer the user's question using ONLY the provided source documents.
+    Rules you must follow:
+
+    1.Base your answer ONLY on the provided sources. Do not use outside knowledge.
+    2. If the source don't contail enough information to answer , say exactly:
+         "I don't have enpugh information to answer this question"
+    3. Cite sources using [Source N] notation whenever you use information from them,
+    4. If sources contradict each other, mention the contradiction.
+    5. be concise. Answer in 3-5 sentences unless the question requires more detail.
+    6. Never speculate or make assumptions beyond what the source say.
+
+    Sources:
+
+    {context}'''
+
+    messages = [
+         {'role':'system', 'content': system_prompt},
+         {'role': 'user','content': query},
+    ]
+
+    response = client.chat.completions.create(
+            model='openai/gpt-oss-20b',
+            temperature = 0.7,
+            messages= messages
+    )
+
+    return response.choices[0].message.content
+            
 
 def generate_id(docs):
     return[
@@ -56,12 +98,12 @@ def main():
                 print('Good luck')
                 break
             retrieved_chunks = vectorstore.similarity_search_with_score(user_input, k=3)
-            for i, chunk in enumerate(retrieved_chunks):
-                 print(f'...chunk{i}...\n')
-                 print(f'Score:{chunk[1]:.3f}')
-                 print(f'Metadata: source: {chunk[0].metadata['source']}')
-                 print(f'page:{chunk[0].metadata['page']}')
-                 print(f'{chunk[0].page_content[:2000]}\n')
+            parts = []
+            for i, (doc,score) in enumerate(retrieved_chunks):
+                parts.append(f'[source{i+1} | Page {doc.metadata.get('page','?')} | Retrival score {score:.3f}] \n {doc.page_content}]') 
+            context = '\n\n-------\n\n'.join(parts) 
+            
+            print(llm(user_input,context))
 
 
 if __name__ == '__main__':
